@@ -7,6 +7,21 @@ import { sendError }                      from '../utils/http.js';
 
 export const metaRouter = Router();
 
+const GRANULAR_PERMISSIONS = [
+  { key        : 'customers.credit_limits.manage', 
+    label      : 'Manage credit limits', 
+    description: 'Configure customer and branch credit limits.' 
+  },
+  { key        : 'customers.classifications.manage', 
+    label      : 'Manage classifications', 
+    description: 'Manage customer business classifications.' 
+  },
+  { key        : 'customers.relationships.manage', 
+    label      : 'Manage relationships', 
+    description: 'Manage relationships between customers.' 
+  },
+] as const;
+
 metaRouter.get('/modules', requireAdmin, async (req, res) => {
   try {
     // Owners have implicit access to every module.
@@ -16,6 +31,8 @@ metaRouter.get('/modules', requireAdmin, async (req, res) => {
           ...module,
           permissions: [...PERMISSION_LEVELS],
         })),
+        // Owners can grant every granular permission, so return the full catalogue.
+        granular_permissions: GRANULAR_PERMISSIONS,
       });
     }
 
@@ -32,7 +49,7 @@ metaRouter.get('/modules', requireAdmin, async (req, res) => {
         permission.module_key,
         permission.level,
       ]),
-    );
+    ); 
 
     const modules = ADMIN_MODULES
       .filter((module) => permissions.has(module.key))
@@ -43,8 +60,12 @@ metaRouter.get('/modules', requireAdmin, async (req, res) => {
             ? ['view', 'manage']
             : ['view'],
       }));
-
-    return res.json({ modules });
+    const { data: granular, error: granularError } = await supabaseAdmin.from('admin_user_granular_permissions').select('permission_key').eq('admin_user_id', req.admin!.id);
+    if (granularError) throw granularError;
+    return res.json({ 
+      modules, 
+      granular_permissions: GRANULAR_PERMISSIONS.filter(p => (granular ?? []).some(g => g.permission_key === p.key)) 
+    });
   } catch (error) {
     return sendError(res, error);
   }

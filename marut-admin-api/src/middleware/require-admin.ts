@@ -54,3 +54,20 @@ export async function requirePermission(req: Request, moduleKey: ModuleKey, mini
         throw new HttpError(403, `You do not have ${minimum} permission for ${moduleKey}.`, 'INSUFFICIENT_PERMISSION');
     }
 }
+
+export type GranularPermissionKey = | 'customers.credit_limits.manage' | 'customers.classifications.manage' | 'customers.relationships.manage';
+
+export async function requireGranularPermission(req: Request, permissionKey: GranularPermissionKey) {
+  const admin = req.admin;
+  if (!admin) {
+    throw new HttpError(401, 'Authentication required.', 'AUTH_REQUIRED');
+  }
+  if (admin.role === 'owner') return;
+  const { data, error } = await supabaseAdmin.from('admin_user_granular_permissions').select('permission_key').eq('admin_user_id', admin.id).eq('permission_key', permissionKey).maybeSingle();
+  if (error) {
+    throw error;
+  }
+  if (!data) {
+    throw new HttpError(403, `You do not have ${permissionKey} permission.`, 'INSUFFICIENT_GRANULAR_PERMISSION');
+  }
+}

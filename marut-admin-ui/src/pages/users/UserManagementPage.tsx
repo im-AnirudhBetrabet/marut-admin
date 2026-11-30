@@ -3,6 +3,7 @@ import { Check, Clock3, MailPlus, RefreshCw, ShieldCheck, Users, X, Pencil } fro
 import { EditUserPermissionsDialog }                                         from "./EditUserPermissionsDialog";
 import { useAuth }                                                           from "../../app/useAuth";
 import { ApiError, apiRequest }                                              from "../../services/api/client";
+import type { GranularPermissionKey, GranularPermissionMetadata }             from "../../app/permissions/granular-permissions";
 
 
 type PermissionLevel = "view" | "manage";
@@ -53,6 +54,8 @@ export function UserManagementPage() {
     const [users              , setUsers              ] = useState<AdminUser[]>([]);
     const [invitations        , setInvitations        ] = useState<Invitation[]>([]);
     const [modules            , setModules            ] = useState<ModuleMetadata[]>([]);
+    const [granularPermissions, setGranularPermissions] = useState<GranularPermissionMetadata[]>([]);
+    const [selectedGranular   , setSelectedGranular   ] = useState<GranularPermissionKey[]>([]);
     const [loading            , setLoading            ] = useState(true);
     const [error              , setError              ] = useState("");
     const [inviteOpen         , setInviteOpen         ] = useState(false);
@@ -108,8 +111,12 @@ export function UserManagementPage() {
     const loadModules = useCallback(async () => {
         if (!token) return;
         try {
-            const result = await apiRequest<{ modules: ModuleMetadata[] }>("/meta/modules", {}, token);
+            const result = await apiRequest<{
+                modules: ModuleMetadata[];
+                granular_permissions?: GranularPermissionMetadata[];
+            }>("/meta/modules", {}, token);
             setModules(result.modules ?? []);
+            setGranularPermissions(result.granular_permissions ?? []);
         } catch (cause) {
             setError(getApiMessage(cause));
         }
@@ -124,6 +131,7 @@ export function UserManagementPage() {
     const openInvite = async () => {
         setError(""); setSuccess(""); setEmail(""); setDisplayName(""); setRole("staff");
         setSelectedPermissions({});
+        setSelectedGranular([]);
         setInviteOpen(true);
         if (modules.length === 0) await loadModules();
     };
@@ -140,6 +148,7 @@ export function UserManagementPage() {
                     display_name: displayName.trim(),
                     role,
                     permissions: role === "owner" ? [] : permissionPayload,
+                    granular_permissions: role === "owner" ? [] : selectedGranular,
                 }),
             }, token);
             setInviteOpen(false);
@@ -300,6 +309,36 @@ export function UserManagementPage() {
                         <div className="um-form-grid"><label className="um-field"><span>Full name</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="e.g. Ananya Rao" required maxLength={120} /></label><label className="um-field"><span>Email address</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@example.com" required /></label></div>
                         <label className="um-field um-role-field"><span>Role</span><select value={role} onChange={(event) => setRole(event.target.value as "staff" | "owner")}><option value="staff">Staff</option>{isOwner && <option value="owner">Owner</option>}</select></label>
                         {role === "owner" ? <div className="um-owner-note"><ShieldCheck size={17} /><span>Owners receive full access to every module. Individual permissions are not required.</span></div> : <div className="um-permission-section"><div className="um-permission-heading"><strong>Module permissions</strong><span>Select the highest access level to grant.</span></div>{modules.length === 0 ? <p className="um-inline-note">No grantable modules were returned for this account.</p> : <div className="um-permission-list">{modules.map((module) => <label className="um-permission-row" key={module.key}><span><strong>{module.label}</strong>{module.description && <small>{module.description}</small>}</span><select aria-label={`${module.label} permission`} value={selectedPermissions[module.key] ?? "none"} onChange={(event) => setSelectedPermissions((current) => ({ ...current, [module.key]: event.target.value as PermissionLevel | "none" }))}><option value="none">No access</option>{module.permissions.includes("view") && <option value="view">View</option>}{module.permissions.includes("manage") && <option value="manage">Manage</option>}</select></label>)}</div>}</div>}
+                        {role === "staff" && <div className="um-permission-section">
+                            <div className="um-permission-heading">
+                                <strong>Granular permissions</strong>
+                                <span>Assign additional capabilities independently of module access.</span>
+                            </div>
+                            {granularPermissions.length === 0 ? (
+                                <p className="um-inline-note">No granular permissions are available for you to grant.</p>
+                            ) : (
+                                <div className="um-granular-list">
+                                    {granularPermissions.map((permission) => (
+                                        <label className="um-granular-row" key={permission.key}>
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedGranular.includes(permission.key)}
+                                                disabled={saving}
+                                                onChange={(event) => setSelectedGranular((current) =>
+                                                    event.target.checked
+                                                        ? [...current, permission.key]
+                                                        : current.filter((key) => key !== permission.key)
+                                                )}
+                                            />
+                                            <span>
+                                                <strong>{permission.label}</strong>
+                                                <small>{permission.description}</small>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            )}
+                        </div>}
                         <div className="um-modal-footer"><button type="button" className="um-secondary-button" disabled={saving} onClick={() => setInviteOpen(false)}>Cancel</button><button type="submit" className="um-primary-button" disabled={saving || modules.length === 0 && role === "staff"}>{saving ? "Sending invitation…" : "Send invitation"}<MailPlus size={15} /></button></div>
                     </form>
                 </section>
@@ -309,6 +348,7 @@ export function UserManagementPage() {
                     user={editingUser}
                     token={token}
                     modules={modules}
+                    granularPermissions={granularPermissions}
                     onClose={() => setEditingUser(null)}
                     onSaved={() => {
                         setEditingUser(null);

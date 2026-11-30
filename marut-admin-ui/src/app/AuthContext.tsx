@@ -14,9 +14,10 @@ export type AdminProfile = {
 };
 
 export type AdminMeResponse = {
-  user       : AdminProfile;
-  role       : string;
-  permissions: Array<{ module_key: string; level: string }> | "all";
+  user                  : AdminProfile;
+  role                  : string;
+  permissions           : Array<{ module_key: string; level: string }> | "all";
+  granular_permissions ?: string[];
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -34,8 +35,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfileError(null);
     try {
       const result = await apiRequest<AdminMeResponse>("/auth/me", {}, activeSession.access_token);
-      setAdmin(result);
-      return result;
+      const meta  = await apiRequest<{ granular_permissions?: Array<{ key: string }> }>(
+        "/meta/modules",
+        {},
+        activeSession.access_token,
+      ).catch(() => ({ granular_permissions: [] }));
+      const enriched = {
+        ...result,
+        granular_permissions: (meta.granular_permissions ?? []).map((permission) => permission.key),
+      };
+      setAdmin(enriched);
+      return enriched;
     } catch (error) {
       setAdmin(null);
       setProfileError(error instanceof Error ? error.message : "Unable to verify administrator access.");
@@ -107,9 +117,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfileLoading(true);
     setProfileError(null);
     void apiRequest<AdminMeResponse>("/auth/me", {}, session.access_token)
-      .then((result) => {
+      .then(async (result) => {
+        const meta = await apiRequest<{ granular_permissions?: Array<{ key: string }> }>(
+          "/meta/modules",
+          {},
+          session.access_token,
+        ).catch(() => ({ granular_permissions: [] }));
+        const enriched = {
+          ...result,
+          granular_permissions: (meta.granular_permissions ?? []).map((permission) => permission.key),
+        };
         if (active) {
-          setAdmin(result);
+          setAdmin(enriched);
           setProfileError(null);
           setProfileLoading(false);
         }
@@ -162,3 +181,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
+

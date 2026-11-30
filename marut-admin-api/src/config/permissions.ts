@@ -1,5 +1,5 @@
 
-export const MODULE_KEYS = [ 'users', 'verticals', 'products', 'pricing', 'catalogue', 'leads', 'analytics'] as const;
+export const MODULE_KEYS = [ 'users', 'verticals', 'products', 'pricing', 'catalogue', 'leads', 'analytics', 'customers'] as const;
 export type ModuleKey    = (typeof MODULE_KEYS)[number];
 
 export const PERMISSION_LEVELS = ['view', 'manage'] as const;
@@ -38,6 +38,10 @@ const MODULE_DEFINITIONS = {
   analytics: {
     label      : 'Analytics',
     description: 'View business analytics.',
+  },
+  customers: {
+    label      : 'Customer Management',
+    description: 'Manage customer records and customer-specific configuration.', 
   },
 } satisfies Record<ModuleKey, ModuleDefinition>;
 

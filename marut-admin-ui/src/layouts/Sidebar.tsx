@@ -1,10 +1,11 @@
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../app/useAuth";
+import { hasModulePermission } from "../app/permissions/permissions";
 import {
   LayoutDashboard, ShoppingBag, Repeat2, Sprout, Wheat, Truck,
   Package, ReceiptText, Wallet, Receipt, BookOpen, MessageSquareText,
   ChartNoAxesCombined, Users, Settings, History, X, PanelLeftClose,
-  PanelLeftOpen, LogOut, Layers, FolderTree, ShieldCheck
+  PanelLeftOpen, LogOut, Layers, FolderTree, ShieldCheck, ContactRound
 } from "lucide-react";
 
 type SidebarProps = {
@@ -29,6 +30,7 @@ const groups = [
   { label: "COMMERCIAL", items: [
     { to: "/products", label: "Products", icon: Package },
     { to: "/products/categories", label: "Categories", icon: FolderTree },
+    { to: "/customers", label: "Customers", icon: ContactRound, permission: "customers" },
     { to: "/invoices", label: "Invoices", icon: ReceiptText },
     { to: "/payments", label: "Payments", icon: Wallet },
     { to: "/expenses", label: "Expenses", icon: Receipt },
@@ -49,15 +51,9 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapse, onLogout }
   const { admin }        = useAuth();
   const displayName      = admin?.user?.display_name?.trim() || "Administrator";
   const initial          = displayName.charAt(0).toUpperCase();
-  const canViewUsers     = admin?.role === "owner" || (Array.isArray(admin?.permissions) && admin.permissions.some(
-    (permission) => permission.module_key === "users" && (permission.level === "view" || permission.level === "manage"),
-  ));
-  const canViewVerticals = admin?.role === "owner" || (Array.isArray(admin?.permissions) && admin.permissions.some(
-    (permission) => permission.module_key === "verticals" && (permission.level === "view" || permission.level === "manage"),
-  ));
-  const canViewPricing = admin?.role === "owner" || admin?.permissions === "all" || (Array.isArray(admin?.permissions) && admin.permissions.some(
-    (permission) => permission.module_key === "pricing" && (permission.level === "view" || permission.level === "manage"),
-  ));
+  const canViewUsers     = hasModulePermission(admin, "users", "view");
+  const canViewVerticals = hasModulePermission(admin, "verticals", "view");
+  const canViewPricing   = hasModulePermission(admin, "pricing", "view");
   return (
     <aside className={`sidebar${open ? " sidebar--open" : ""}${collapsed ? " sidebar--collapsed" : ""}`}>
       <div className="brand-row">
@@ -100,7 +96,7 @@ export function Sidebar({ open, collapsed, onClose, onToggleCollapse, onLogout }
         {groups.map((group) => (
           <section className="nav-group" key={group.label}>
             <h2 className="nav-group-label">{group.label}</h2>
-            {group.items.map(({ to, label, icon: Icon }) => (
+            {group.items.filter((item) => !("permission" in item) || !item.permission || hasModulePermission(admin, item.permission, "view")).map(({ to, label, icon: Icon }) => (
               <NavLink key={to} to={to} onClick={onClose} title={label} aria-label={label}
                 className={({ isActive }) => `nav-link${isActive ? " nav-link--active" : ""}`}>
                 <Icon size={16} strokeWidth={1.8} /><span>{label}</span>

@@ -8,6 +8,17 @@ import type { ModuleKey, PermissionLevel } from '../../config/permissions.js';
 import { MODULE_KEYS, PERMISSION_LEVELS }  from '../../config/permissions.js';
 
 export const usersRouter = Router();
+const GRANULAR_PERMISSION_KEYS = ['customers.credit_limits.manage', 'customers.classifications.manage', 'customers.relationships.manage'] as const;
+const granularPermissionSchema = z.array(z.enum(GRANULAR_PERMISSION_KEYS)).max(GRANULAR_PERMISSION_KEYS.length).refine(v => new Set(v).size === v.length, 'Granular permissions must be unique.');
+
+async function canGrantGranular(inviterId: string, inviterRole: string, grants: readonly string[]) {
+  if (inviterRole === 'owner') return;
+  const { data, error } = await supabaseAdmin.from('admin_user_granular_permissions').select('permission_key').eq('admin_user_id', inviterId);
+  if (error) throw error;
+  const owned = new Set((data ?? []).map(p => p.permission_key));
+  for (const grant of grants) if (!owned.has(grant)) throw new HttpError(403, `You cannot grant ${grant}.`, 'CANNOT_GRANT_GRANULAR_PERMISSION');
+}
+
 const permissionSchema   = z
   .array(
     z.object({
@@ -112,16 +123,18 @@ usersRouter.post('/invitations', requireAdmin, async (req, res) => {
             display_name: z.string().trim().max(120).optional(),
             role        : z.enum(['owner', 'staff']).default('staff'),
             permissions : permissionSchema.default([]),
+            granular_permissions: granularPermissionSchema.default([]),
         }).parse(req.body);
         const inviter = req.admin!;
         if (body.role === 'owner' && inviter.role !== 'owner') {
             throw new HttpError(403, 'Only an owner can invite another owner.', 'OWNER_REQUIRED');
         }
-        if (body.role === 'owner' && body.permissions.length) {
+        if (body.role === 'owner' && (body.permissions.length || body.granular_permissions.length)) {
             throw new HttpError(400, 'Owner permissions are implicit; do not assign individual permissions.', 'OWNER_PERMISSIONS_IMPLICIT');
         }
         if (body.role === 'staff' && inviter.role !== 'owner') {
             await canGrant(inviter.id, inviter.role, body.permissions);
+            await canGrantGranular(inviter.id, inviter.role, body.granular_permissions);
         }
 
         const { data: existing, error: existingError } = await supabaseAdmin.from('admin_users').select('id').eq('email', body.email).maybeSingle();
@@ -164,6 +177,15 @@ usersRouter.post('/invitations', requireAdmin, async (req, res) => {
                 throw permissionError;
             }
         }
+        if (body.role === 'staff' && body.granular_permissions.length > 0) {
+            const granularRows = body.granular_permissions.map(permission_key => ({ invitation_id: invitation.id, permission_key, created_by: inviter.id }));
+            const { error: granularError } = await supabaseAdmin.from('admin_invitation_granular_permissions').insert(granularRows);
+            if (granularError) {
+                await supabaseAdmin.from('admin_invitations').update({ status: 'failed' }).eq('id', invitation.id);
+                throw granularError;
+            }
+        }
+
         const { data: authInvite, error: authError } = await supabaseAdmin.auth.admin.inviteUserByEmail(body.email, {
             redirectTo: `${env.FRONTEND_URL.replace(/\/$/, '')}/accept-invite`,
             data: { marut_invitation_id: invitation.id, display_name: body.display_name ?? '' },
@@ -539,7 +561,7 @@ usersRouter.get('/:id/permissions', requireAdmin, async (req, res) => {
       return res.json({
         user_id: target.id,
         role: target.role,
-        permissions: 'all',
+        permissions: 'all', granular_permissions: 'all',
       });
     }
 
@@ -551,10 +573,12 @@ usersRouter.get('/:id/permissions', requireAdmin, async (req, res) => {
 
     if (error) throw error;
 
+    const { data: granular, error: granularError } = await supabaseAdmin
+      .from('admin_user_granular_permissions').select('permission_key').eq('admin_user_id', target.id).order('permission_key');
+    if (granularError) throw granularError;
     return res.json({
-      user_id: target.id,
-      role: target.role,
-      permissions: data ?? [],
+      user_id: target.id, role: target.role, permissions: data ?? [],
+      granular_permissions: (granular ?? []).map(row => row.permission_key),
     });
   } catch (error) {
     return sendError(res, error);
@@ -582,25 +606,32 @@ usersRouter.put('/:id/permissions', requireAdmin, async (req, res) => {
 
     const body = z.object({
       permissions: permissionSchema,
+      granular_permissions: granularPermissionSchema.optional(),
     }).parse(req.body);
 
     if (req.admin!.role !== 'owner') {
       await canGrant(req.admin!.id, req.admin!.role, body.permissions);
     }
 
-    const { error } = await supabaseAdmin.rpc(
-      'replace_admin_user_permissions',
-      {
-        p_admin_user_id: target.id,
-        p_permissions: body.permissions,
-      },
-    );
-
-    if (error) throw error;
+    const { error } = await supabaseAdmin.rpc('replace_admin_user_permission_sets', {
+      p_admin_user_id: target.id,
+      p_permissions: body.permissions,
+      p_granular_permissions: body.granular_permissions ?? null,
+      p_actor_id: req.admin!.id,
+    });
+    if (error) {
+      const message = error.message ?? '';
+      if (error.code === '42501' || message.includes('CANNOT_GRANT_')) {
+        throw new HttpError(403, 'You cannot grant permissions that you do not hold.', 'CANNOT_GRANT_PERMISSION');
+      }
+      if (message.includes('OWNER_PERMISSIONS_IMPLICIT')) {
+        throw new HttpError(409, 'Owner permissions are implicit and cannot be edited.', 'OWNER_PERMISSIONS_IMPLICIT');
+      }
+      throw error;
+    }
 
     return res.json({
-      user_id: target.id,
-      permissions: body.permissions,
+      user_id: target.id, permissions: body.permissions, granular_permissions: body.granular_permissions ?? 'unchanged',
     });
   } catch (error) {
     return sendError(res, error);

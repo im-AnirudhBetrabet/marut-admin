@@ -15,6 +15,10 @@ import { ProductCreationWizard }   from "../pages/products/ProductCreationWizard
 import { ProductWorkspacePage }    from "../pages/products/ProductWorkspacePage";
 import { CategoriesPage }          from "../pages/products/CategoriesPage";
 import { GlobalMinimumFloorsPage } from "../pages/products/GlobalMinimumFloorsPage";
+import { CustomersPage }           from "../features/customers/pages/CustomersPage";
+import { CustomerCreatePage }      from "../features/customers/pages/CustomerCreatePage";
+import { CustomerDetailPage }      from "../features/customers/pages/CustomerDetailPage";
+import { RequireModulePermission } from "../components/auth/RequireModulePermission";
 
 
 const placeholders = [
@@ -46,6 +50,15 @@ export function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route index                                         element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard"                              element={<DashboardPage />}                    />
+          <Route element={<RequireModulePermission moduleKey="customers" minimum="view" />} >
+            <Route path="customers" element={<CustomersPage />} />
+          </Route>
+          <Route element={<RequireModulePermission moduleKey="customers" minimum="manage" />} >
+            <Route path="customers/new" element={<CustomerCreatePage />} />
+          </Route>
+          <Route element={<RequireModulePermission moduleKey="customers" minimum="view" />} >
+            <Route path="customers/:customerId" element={<CustomerDetailPage />} />
+          </Route>
           <Route path="users"                                  element={<UserManagementPage/>}                />
           <Route path="verticals"                              element={<VerticalManagementPage />}           />
           <Route path="products"                               element={<ProductsPage />}                     />

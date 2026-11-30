@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, LoaderCircle, ShieldCheck, X }          from "lucide-react";
-import { ApiError, apiRequest }                         from "../../services/api/client";
+import { useEffect, useMemo, useState, type FormEvent }           from "react";
+import { Check, LoaderCircle, ShieldCheck, X }                    from "lucide-react";
+import { ApiError, apiRequest }                                   from "../../services/api/client";
+import type { GranularPermissionKey, GranularPermissionMetadata } from "../../app/permissions/granular-permissions";
 
 type PermissionLevel = "view" | "manage";
 type Permission      = { module_key: string; level: PermissionLevel };
@@ -18,9 +19,11 @@ type StaffUser = {
 };
 
 type Props = {
-    user   : StaffUser;
-    token  : string;
-    modules: ModuleMetadata[];
+    user               : StaffUser;
+    token              : string;
+    modules            : ModuleMetadata[];
+    granularPermissions: GranularPermissionMetadata[];
+
     onClose: () => void;
     onSaved: () => void;
 };
@@ -30,12 +33,14 @@ function apiMessage(error: unknown) {
     return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
 
-export function EditUserPermissionsDialog({user, token, modules, onClose, onSaved, }: Props) {
-    const [selected, setSelected] = useState<Record<string, PermissionLevel | "none">>({});
-    const [loading , setLoading ] = useState(true);
-    const [saving  , setSaving  ] = useState(false);
-    const [error   , setError   ] = useState("");
-    const [success , setSuccess ] = useState(false);
+export function EditUserPermissionsDialog({user, token, modules, granularPermissions, onClose, onSaved, }: Props) {
+    const [selected            , setSelected] = useState<Record<string, PermissionLevel | "none">>({});
+    const [selectedGranular    , setSelectedGranular] = useState<GranularPermissionKey[]>([]);
+    const [unmanageableGranular, setUnmanageableGranular] = useState<GranularPermissionKey[]>([]);
+    const [loading             , setLoading ] = useState(true);
+    const [saving              , setSaving  ] = useState(false);
+    const [error               , setError   ] = useState("");
+    const [success             , setSuccess ] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -46,6 +51,7 @@ export function EditUserPermissionsDialog({user, token, modules, onClose, onSave
                     user_id: string;
                     role: "staff" | "owner";
                     permissions: Permission[] | "all";
+                    granular_permissions: GranularPermissionKey[] | "all";
                 }>(`/users/${encodeURIComponent(user.id)}/permissions`, {}, token);
 
                 if (!active) return;
@@ -59,6 +65,9 @@ export function EditUserPermissionsDialog({user, token, modules, onClose, onSave
                     next[permission.module_key] = permission.level;
                 }
                 setSelected(next);
+                const existingGranular = Array.isArray(result.granular_permissions) ? result.granular_permissions : [];
+                setSelectedGranular(existingGranular);
+                setUnmanageableGranular(existingGranular.filter((key) => !granularPermissions.some((item) => item.key === key)));
             } catch (cause) {
                 if (active) setError(apiMessage(cause));
             } finally {
@@ -69,7 +78,7 @@ export function EditUserPermissionsDialog({user, token, modules, onClose, onSave
         return () => {
             active = false;
         };
-    }, [token, user.id]);
+    }, [token, user.id, granularPermissions]);
 
     const payload = useMemo<Permission[]>(
         () =>
@@ -89,7 +98,12 @@ export function EditUserPermissionsDialog({user, token, modules, onClose, onSave
                 `/users/${encodeURIComponent(user.id)}/permissions`,
                 {
                     method: "PUT",
-                    body: JSON.stringify({ permissions: payload }),
+                    body: JSON.stringify({
+                        permissions: payload,
+                        // selectedGranular is initialized from the full current assignment.
+                        // Ungrantable existing keys remain in that array and are preserved.
+                        granular_permissions: selectedGranular,
+                    }),
                 },
                 token,
             );
@@ -197,10 +211,46 @@ export function EditUserPermissionsDialog({user, token, modules, onClose, onSave
                             )}
                         </div>
 
+                        <div className="um-permission-section">
+                            <div className="um-permission-heading">
+                                <strong>Granular permissions</strong>
+                                <span>Additional capabilities are assigned independently of module access.</span>
+                            </div>
+                            {unmanageableGranular.length > 0 && (
+                                <p className="um-inline-note">
+                                    Some existing granular permissions are outside your grant authority. They are preserved unchanged; an Owner must manage those assignments.
+                                </p>
+                            )}
+                            {granularPermissions.length === 0 ? (
+                                <p className="um-inline-note">No granular permissions are available for you to grant.</p>
+                            ) : (
+                                <div className="um-granular-list">
+                                    {granularPermissions.map((permission) => (
+                                        <label className="um-granular-row" key={permission.key}>
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedGranular.includes(permission.key)}
+                                                disabled={saving}
+                                                onChange={(event) => setSelectedGranular((current) =>
+                                                    event.target.checked
+                                                        ? [...current, permission.key]
+                                                        : current.filter((key) => key !== permission.key),
+                                                )}
+                                            />
+                                            <span>
+                                                <strong>{permission.label}</strong>
+                                                <small>{permission.description}</small>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
                         <div className="um-edit-permission-note">
                             <ShieldCheck size={16} />
                             <span>
-                                Changes replace this staff member&apos;s complete permission set.
+                                Changes replace this staff member&apos;s complete module and granular permission sets.
                                 Your own access limits what you can grant.
                             </span>
                         </div>
@@ -228,7 +278,7 @@ export function EditUserPermissionsDialog({user, token, modules, onClose, onSave
                             <button
                                 type="submit"
                                 className="um-primary-button"
-                                disabled={saving || loading || modules.length === 0}
+                                disabled={saving || loading || (modules.length === 0 && granularPermissions.length === 0)}
                             >
                                 {saving ? "Saving…" : "Save permissions"}
                                 <Check size={15} />
