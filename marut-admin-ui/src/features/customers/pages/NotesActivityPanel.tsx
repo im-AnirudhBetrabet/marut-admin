@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Activity, ChevronLeft, ChevronRight, Clock3, MessageSquare, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Clock3, MessageSquare, Pencil, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { ApiError } from "../../../services/api/client";
 import { useAuth } from "../../../app/useAuth";
 import { hasModulePermission } from "../../../app/permissions/permissions";
