@@ -50,6 +50,11 @@ describe("hasGranularPermission", () => {
     expect(hasGranularPermission(admin, "customers.classifications.manage")).toBe(false);
   });
 
+  it("recognizes the lead-conversion approval permission", () => {
+    const admin = profile({ granular_permissions: ["customers.approve_lead_conversion"] });
+    expect(hasGranularPermission(admin, "customers.approve_lead_conversion")).toBe(true);
+  });
+
   it("denies granular access when the administrator profile is unavailable", () => {
     expect(hasGranularPermission(null, "customers.credit_limits.manage")).toBe(false);
   });

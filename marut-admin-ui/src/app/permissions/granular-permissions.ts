@@ -1,6 +1,6 @@
 import type { AdminMeResponse } from "../AuthContext";
 
-export type GranularPermissionKey      = | "customers.credit_limits.manage" | "customers.classifications.manage" | "customers.relationships.manage"; 
+export type GranularPermissionKey      = | "customers.credit_limits.manage" | "customers.classifications.manage" | "customers.relationships.manage" | "customers.approve_lead_conversion"; 
 export type GranularPermissionMetadata = {
   key        : GranularPermissionKey;
   label      : string;
@@ -24,6 +24,11 @@ export const OWNER_GRANTABLE_GRANULAR_PERMISSIONS: GranularPermissionMetadata[] 
     key        : "customers.relationships.manage",
     label      : "Manage relationships",
     description: "Manage relationships between customers.",
+  },
+  {
+    key        : "customers.approve_lead_conversion",
+    label      : "Approve lead conversion",
+    description: "Approve the conversion of eligible leads into customers.",
   },
 ];
 

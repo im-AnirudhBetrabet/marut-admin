@@ -55,7 +55,7 @@ export async function requirePermission(req: Request, moduleKey: ModuleKey, mini
     }
 }
 
-export type GranularPermissionKey = | 'customers.credit_limits.manage' | 'customers.classifications.manage' | 'customers.relationships.manage';
+export type GranularPermissionKey = | 'customers.credit_limits.manage' | 'customers.classifications.manage' | 'customers.relationships.manage' | 'customers.approve_lead_conversion';
 
 export async function requireGranularPermission(req: Request, permissionKey: GranularPermissionKey) {
   const admin = req.admin;
@@ -70,4 +70,13 @@ export async function requireGranularPermission(req: Request, permissionKey: Gra
   if (!data) {
     throw new HttpError(403, `You do not have ${permissionKey} permission.`, 'INSUFFICIENT_GRANULAR_PERMISSION');
   }
+}
+
+/**
+ * Staff conversion approvers must hold both Leads View and the dedicated
+ * granular approval permission. Owners retain their existing implicit access.
+ */
+export async function requireLeadConversionApprover(req: Request) {
+  await requirePermission(req, 'leads', 'view');
+  await requireGranularPermission(req, 'customers.approve_lead_conversion');
 }

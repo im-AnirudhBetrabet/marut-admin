@@ -6,6 +6,7 @@ export type CustomerContact = {
   name: string;
   designation?: string | null;
   phone?: string | null;
+  whatsapp?: string | null;
   email?: string | null;
   purpose?: ContactPurpose | null;
   is_primary?: boolean;
@@ -39,6 +40,7 @@ export type ContactInput = {
   name: string;
   designation?: string | null;
   phone?: string | null;
+  whatsapp?: string | null;
   email?: string | null;
   purpose?: ContactPurpose;
   is_primary?: boolean;

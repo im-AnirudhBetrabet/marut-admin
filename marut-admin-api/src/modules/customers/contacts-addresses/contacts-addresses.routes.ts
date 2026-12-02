@@ -32,18 +32,29 @@ const addressFields = {
   is_default_billing : z.boolean().optional(),
   is_default_delivery: z.boolean().optional(),
 };
-const contactCreate = z.object({ name: contactFields.name, designation: contactFields.designation, phone: contactFields.phone, email: contactFields.email, purpose: contactFields.purpose, is_primary: contactFields.is_primary }).strict();
-const contactPatch = z.object({
-  name       : contactFields.name.optional(), 
+const contactCreate     = z.object({ name: contactFields.name, designation: contactFields.designation, phone: contactFields.phone, email: contactFields.email, purpose: contactFields.purpose, is_primary: contactFields.is_primary }).strict();
+const contactPatchShape = {
+  name       : contactFields.name.optional(),
   designation: contactFields.designation,
-  phone      : contactFields.phone, 
-  email      : contactFields.email, 
+  phone      : contactFields.phone,
+  email      : contactFields.email,
   purpose    : contactFields.purpose,
   is_primary : contactFields.is_primary,
+};
+const contactPatch  = z.object(contactPatchShape).strict().refine((v) => Object.keys(v).length > 0, 'At least one field is required.');
+// WhatsApp is part of the Customer contact contract only, not Branch contacts.
+const customerWhatsapp      = z.string().trim().min(1).max(50).nullable().optional();
+const customerContactCreate = z.object({
+  name: contactFields.name, designation: contactFields.designation,
+  phone: contactFields.phone, whatsapp: customerWhatsapp, email: contactFields.email,
+  purpose: contactFields.purpose, is_primary: contactFields.is_primary,
+}).strict();
+const customerContactPatch = z.object({
+  ...contactPatchShape, whatsapp: customerWhatsapp,
 }).strict().refine((v) => Object.keys(v).length > 0, 'At least one field is required.');
 
 const addressCreate = z.object(addressFields).strict();
-const addressPatch = z.object({
+const addressPatch  = z.object({
   address_label      : addressFields.address_label.optional(), 
   address_line_1     : addressFields.address_line_1.optional(),
   address_line_2     : addressFields.address_line_2, 
@@ -110,7 +121,7 @@ function makeRouter(entity: Entity, ownerKind: OwnerKind, table: string, isConta
   const router      = Router({ mergeParams: true });
   const ownerParam  = ownerKind === 'customer' ? 'customerId' : 'branchId';
   const ownerColumn = ownerKind === 'customer' ? 'customer_id' : 'branch_id';
-  const columns     = isContact ? `id,${ownerColumn},name,designation,phone,email,purpose,is_primary,created_at,updated_at,created_by,updated_by,deleted_at,deleted_by` : `id,${ownerColumn},address_label,address_line_1,address_line_2,area_locality,city,state,pin_code,country,landmark,instructions,is_default_billing,is_default_delivery,created_at,updated_at,created_by,updated_by,deleted_at,deleted_by`;
+  const columns     = isContact ? (entity === 'customer_contact' ? `id,${ownerColumn},name,designation,phone,whatsapp,email,purpose,is_primary,created_at,updated_at,created_by,updated_by,deleted_at,deleted_by` : `id,${ownerColumn},name,designation,phone,email,purpose,is_primary,created_at,updated_at,created_by,updated_by,deleted_at,deleted_by`) : `id,${ownerColumn},address_label,address_line_1,address_line_2,area_locality,city,state,pin_code,country,landmark,instructions,is_default_billing,is_default_delivery,created_at,updated_at,created_by,updated_by,deleted_at,deleted_by`;
   const parseOwner  = (req: Request) => parseId(req.params[ownerParam], ownerKind === 'customer' ? 'customer ID' : 'branch ID');
   async function assertCustomerExists(customerId: string) {
     const { data, error } = await supabaseAdmin.from('customers').select('id').eq('id', customerId).maybeSingle();
@@ -158,7 +169,7 @@ function makeRouter(entity: Entity, ownerKind: OwnerKind, table: string, isConta
       await requirePermission(req, 'customers', 'manage');
       const ownerId = parseOwner(req);
       await assertNestedBranch(req, ownerId);
-      const body = (isContact ? contactCreate : addressCreate).parse(req.body);
+      const body = (isContact ? (entity === 'customer_contact' ? customerContactCreate : contactCreate) : addressCreate).parse(req.body);
       const result = await mutate(ownerId, 'create', null, body, req.admin!.id);
       return res.status(201).json({ [isContact ? 'contact' : 'address']: result });
     } catch (error) { return sendError(res, error); }
@@ -168,7 +179,7 @@ function makeRouter(entity: Entity, ownerKind: OwnerKind, table: string, isConta
       await requirePermission(req, 'customers', 'manage');
       const ownerId = parseOwner(req); const recordId = parseId(req.params.recordId, 'record ID');
       await assertNestedBranch(req, ownerId);
-      const body = (isContact ? contactPatch : addressPatch).parse(req.body);
+      const body = (isContact ? (entity === 'customer_contact' ? customerContactPatch : contactPatch) : addressPatch).parse(req.body);
       const result = await mutate(ownerId, 'update', recordId, body, req.admin!.id);
       return res.json({ [isContact ? 'contact' : 'address']: result });
     } catch (error) { return sendError(res, error); }

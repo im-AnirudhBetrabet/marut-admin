@@ -8,7 +8,7 @@ import type { ModuleKey, PermissionLevel } from '../../config/permissions.js';
 import { MODULE_KEYS, PERMISSION_LEVELS }  from '../../config/permissions.js';
 
 export const usersRouter = Router();
-const GRANULAR_PERMISSION_KEYS = ['customers.credit_limits.manage', 'customers.classifications.manage', 'customers.relationships.manage'] as const;
+const GRANULAR_PERMISSION_KEYS = ['customers.credit_limits.manage', 'customers.classifications.manage', 'customers.relationships.manage', 'customers.approve_lead_conversion'] as const;
 const granularPermissionSchema = z.array(z.enum(GRANULAR_PERMISSION_KEYS)).max(GRANULAR_PERMISSION_KEYS.length).refine(v => new Set(v).size === v.length, 'Granular permissions must be unique.');
 
 async function canGrantGranular(inviterId: string, inviterRole: string, grants: readonly string[]) {

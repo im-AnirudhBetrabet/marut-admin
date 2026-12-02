@@ -20,6 +20,10 @@ const GRANULAR_PERMISSIONS = [
     label      : 'Manage relationships', 
     description: 'Manage relationships between customers.' 
   },
+  { key        : 'customers.approve_lead_conversion',
+    label      : 'Approve lead conversions',
+    description: 'Review and approve staff-submitted lead-to-customer conversion requests.'
+  },
 ] as const;
 
 metaRouter.get('/modules', requireAdmin, async (req, res) => {
